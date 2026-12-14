@@ -4,7 +4,7 @@ name: Build KernelSU Kernel Module
 # checkout and artifact transport use plain scripts. Artifacts land in
 # ${CI_ARTIFACT_ROOT} on the runner host instead of the GitHub artifact service.
 on:
-  workflow_call:
+  workflow_dispatch:
     inputs:
       kmi:
         description: 'KMI version'
