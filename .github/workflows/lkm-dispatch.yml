@@ -1,0 +1,48 @@
+name: Build SukiSU ko (GitHub-hosted)
+
+on:
+  workflow_dispatch:
+    inputs:
+      kmi:
+        description: 'KMI'
+        default: 'android16-6.12'
+      package_name:
+        description: 'manager package name'
+        default: 'com.tencent.THY'
+      expected_size:
+        description: 'expected signature size'
+        default: ''
+      expected_hash:
+        description: 'expected signature hash'
+        default: ''
+      version_code:
+        description: 'KSU version code'
+        default: '32713'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ylarod/ddk-min:${{ inputs.kmi }}-20260828
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build kernelsu.ko
+        run: |
+          set -eux
+          cd kernel
+          set -- CONFIG_KSU=m CONFIG_KPM=y CC=clang
+          [ -n "${{ inputs.package_name }}" ] && set -- "$@" "KSU_PACKAGE_NAME=${{ inputs.package_name }}"
+          [ -n "${{ inputs.expected_size }}" ] && set -- "$@" "KSU_EXPECTED_SIZE=${{ inputs.expected_size }}"
+          [ -n "${{ inputs.expected_hash }}" ] && set -- "$@" "KSU_EXPECTED_HASH=${{ inputs.expected_hash }}"
+          [ -n "${{ inputs.version_code }}" ] && set -- "$@" "KSU_VERSION=${{ inputs.version_code }}"
+          set -- "$@" KSU_BUILD_REF=release
+          make "$@"
+          OUT="${GITHUB_WORKSPACE}/${{ inputs.kmi }}_kernelsu.ko"
+          cp kernelsu.ko "$OUT"
+          llvm-strip -d "$OUT"
+          ls -la "$OUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lkm-${{ inputs.kmi }}
+          path: ${{ inputs.kmi }}_kernelsu.ko
