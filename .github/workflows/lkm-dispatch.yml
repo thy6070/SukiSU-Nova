@@ -27,6 +27,13 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v4
+      - name: Use upstream SukiSU-Nova v3.0.0 source
+        run: |
+          set -eux
+          git clone --depth 1 --branch v3.0.0 https://github.com/SukiSU-Nova/SukiSU-Nova.git /tmp/sssrc
+          rm -rf kernel uapi
+          cp -a /tmp/sssrc/kernel kernel
+          cp -a /tmp/sssrc/uapi uapi
       - name: Build kernelsu.ko
         run: |
           set -eux
