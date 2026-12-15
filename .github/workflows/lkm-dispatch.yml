@@ -27,10 +27,10 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v4
-      - name: Use upstream SukiSU-Nova v3.0.0 source
+      - name: Use shirkneko/SukiSU builtin (SUSFS in-kernel) source
         run: |
           set -eux
-          git clone --depth 1 --branch v3.0.0 https://github.com/SukiSU-Nova/SukiSU-Nova.git /tmp/sssrc
+          git clone --depth 1 --branch builtin https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git /tmp/sssrc
           rm -rf kernel uapi
           cp -a /tmp/sssrc/kernel kernel
           cp -a /tmp/sssrc/uapi uapi
@@ -38,7 +38,7 @@ jobs:
         run: |
           set -eux
           cd kernel
-          set -- CONFIG_KSU=m CONFIG_KPM=y CC=clang
+          set -- CONFIG_KSU=m CONFIG_KPM=y CONFIG_KSU_SUSFS=y CC=clang
           [ -n "${{ inputs.package_name }}" ] && set -- "$@" "KSU_PACKAGE_NAME=${{ inputs.package_name }}"
           [ -n "${{ inputs.expected_size }}" ] && set -- "$@" "KSU_EXPECTED_SIZE=${{ inputs.expected_size }}"
           [ -n "${{ inputs.expected_hash }}" ] && set -- "$@" "KSU_EXPECTED_HASH=${{ inputs.expected_hash }}"
