@@ -11,10 +11,10 @@ on:
         default: 'com.tencent.THY'
       expected_size:
         description: 'expected signature size'
-        default: ''
+        default: '0x34b'
       expected_hash:
         description: 'expected signature hash'
-        default: ''
+        default: '0746626e42639d747434a7502c76ee30251abad6ec0db89f24e262d03b1c13d7'
       version_code:
         description: 'KSU version code'
         default: '32713'
