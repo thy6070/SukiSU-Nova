@@ -34,6 +34,11 @@ jobs:
           rm -rf kernel uapi
           cp -a /tmp/sssrc/kernel kernel
           cp -a /tmp/sssrc/uapi uapi
+      - name: Patch lsm_hook to use BTF offsets for security_hook_list
+        run: |
+          set -eux
+          git apply -v .github/patches/lsm_hook_btf.patch
+
       - name: Build kernelsu.ko
         run: |
           set -eux

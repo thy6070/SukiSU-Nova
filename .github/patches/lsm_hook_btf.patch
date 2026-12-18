@@ -1,0 +1,95 @@
+--- a/kernel/hook/lsm_hook.c
++++ b/kernel/hook/lsm_hook.c
+@@ -11,6 +11,43 @@
+ #include "hook/lsm_hook.h"
+ #include "hook/patch_memory.h"
+ #include "klog.h" // IWYU pragma: keep
++#if defined(MODULE) && defined(CONFIG_DEBUG_INFO_BTF)
++#include <linux/bpf.h>
++#include <linux/btf.h>
++static int ksu_lsm_btf_member_offset(const char *sname, const char *mname, size_t *out)
++{
++    const struct btf *btf = bpf_get_btf_vmlinux();
++    const struct btf_type *type;
++    const struct btf_member *m;
++    s32 id;
++    u32 i;
++
++    if (IS_ERR_OR_NULL(btf))
++        return btf ? PTR_ERR(btf) : -ENOENT;
++    id = btf_find_by_name_kind(btf, sname, BTF_KIND_STRUCT);
++    if (id < 0)
++        return id;
++    type = btf_type_by_id(btf, id);
++    if (!type)
++        return -EINVAL;
++    for_each_member(i, type, m) {
++        const char *nm = btf_name_by_offset(btf, m->name_off);
++        if (!nm)
++            continue;
++        if (strcmp(nm, mname))
++            continue;
++        u32 bits = m->offset;
++        if (BTF_INFO_KFLAG(type->info))
++            bits = BTF_MEMBER_BIT_OFFSET(bits);
++        if (bits & 7)
++            return -EINVAL;
++        *out = bits / 8;
++        return 0;
++    }
++    return -ENOENT;
++}
++#endif
++static size_t ksu_lsm_list_offset = offsetof(struct security_hook_list, list);
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+ #include "linux/static_call.h"
+ #endif
+@@ -110,6 +147,18 @@
+ 
+     if (!hook || !hook->replacement)
+         return -EINVAL;
++#if defined(MODULE) && defined(CONFIG_DEBUG_INFO_BTF)
++    {
++        size_t off = 0;
++        if (!ksu_lsm_btf_member_offset("security_hook_list", "list", &off))
++            ksu_lsm_list_offset = off;
++        if (!ksu_lsm_btf_member_offset("security_hook_list", "hook", &off) && off) {
++            if (hook->hook_offset != off)
++                pr_info("lsm_hook: BTF hook_offset %zu (built with %zu)\n", off, hook->hook_offset);
++            hook->hook_offset = off;
++        }
++    }
++#endif
+ 
+     mutex_lock(&ksu_lsm_hook_lock);
+ 
+@@ -294,7 +343,9 @@
+             hook->head_offset, heads_size, hook->hook_offset);
+ 
+     for (; head < head_end; head++) {
+-        hlist_for_each_entry (entry, head, list) {
++        struct hlist_node *hnode;
++        for (hnode = READ_ONCE(head->first); hnode; hnode = READ_ONCE(hnode->next)) {
++            entry = (struct security_hook_list *)((char *)hnode - ksu_lsm_list_offset);
+             void **slot = (void **)((char *)entry + hook->hook_offset);
+             void *current_origin = READ_ONCE(*slot);
+             int j;
+@@ -326,7 +377,8 @@
+                     goto out_unlock;
+                 }
+                 // just check if already hooked
+-                hlist_for_each_entry (entry, head, list) {
++                for (hnode = READ_ONCE(head->first); hnode; hnode = READ_ONCE(hnode->next)) {
++                    entry = (struct security_hook_list *)((char *)hnode - ksu_lsm_list_offset);
+                     void **slot = (void **)((char *)entry + hook->hook_offset);
+                     void *current_origin = READ_ONCE(*slot);
+                     if (current_origin == hook->replacement) {
+@@ -335,7 +387,7 @@
+                     }
+                 }
+                 if (head->first) {
+-                    selected_entry = hlist_entry(head->first, struct security_hook_list, list);
++                    selected_entry = (struct security_hook_list *)((char *)head->first - ksu_lsm_list_offset);
+                     selected_slot = (void **)((char *)selected_entry + hook->hook_offset);
+                     selected_origin = *selected_slot;
+                 } else {
