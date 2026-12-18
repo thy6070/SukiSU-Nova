@@ -37,7 +37,7 @@ jobs:
       - name: Patch lsm_hook to use BTF offsets for security_hook_list
         run: |
           set -eux
-          git apply -v .github/patches/lsm_hook_btf.patch
+          git apply -v .github/patches/lsm_hook_debug.patch
 
       - name: Build kernelsu.ko
         run: |
