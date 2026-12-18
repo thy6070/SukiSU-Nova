@@ -1,6 +1,6 @@
 --- a/kernel/hook/lsm_hook.c
 +++ b/kernel/hook/lsm_hook.c
-@@ -11,6 +11,79 @@
+@@ -11,6 +11,93 @@
  #include "hook/lsm_hook.h"
  #include "hook/patch_memory.h"
  #include "klog.h" // IWYU pragma: keep
@@ -41,15 +41,18 @@
 +}
 +#endif
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
-+static void ksu_dbg_dump_hooks(unsigned long heads_addr, unsigned long heads_size, unsigned long target)
++static void ksu_dbg_dump_hooks(struct ksu_lsm_hook *hook, unsigned long heads_addr, unsigned long heads_size,
++                               unsigned long target)
 +{
 +    struct hlist_head *h = (struct hlist_head *)heads_addr;
 +    struct hlist_head *hend = (struct hlist_head *)(heads_addr + heads_size);
 +    size_t list_off = offsetof(struct security_hook_list, list);
 +    size_t hook_off = offsetof(struct security_hook_list, hook);
 +    size_t lsm_off = offsetof(struct security_hook_list, lsm);
-+    int total = 0, sel = 0;
-+    long idx = 0;
++    size_t head_off = hook->head_offset;
++    long target_head = (long)(head_off / sizeof(struct hlist_head));
++    int total = 0, sel = 0, thead = 0;
++    long idx;
 +#if defined(MODULE) && defined(CONFIG_DEBUG_INFO_BTF)
 +    size_t o = 0;
 +    if (!ksu_dbg_btf_off("security_hook_list", "list", &o))
@@ -58,33 +61,44 @@
 +        hook_off = o;
 +    if (!ksu_dbg_btf_off("security_hook_list", "lsm", &o))
 +        lsm_off = o;
++    if (!ksu_dbg_btf_off("security_hook_heads", "setprocattr", &o)) {
++        head_off = o;
++        target_head = (long)(o / sizeof(struct hlist_head));
++    }
 +#endif
-+    pr_err("lsm_hook: diag offsets list %zx hook %zx lsm %zx target %px\n", list_off, hook_off, lsm_off, (void *)target);
-+    for (; h < hend; h++, idx++) {
++    pr_err("lsm_hook: diag offsets list %zx hook %zx lsm %zx target_head %ld (head_off %zx) target %px\n", list_off,
++           hook_off, lsm_off, target_head, head_off, (void *)target);
++    for (idx = 0; h < hend; h++, idx++) {
 +        struct hlist_node *hn;
-+        for (hn = READ_ONCE(h->first); hn && total < 200; hn = READ_ONCE(hn->next)) {
++        for (hn = READ_ONCE(h->first); hn; hn = READ_ONCE(hn->next)) {
 +            struct security_hook_list *e = (struct security_hook_list *)((char *)hn - list_off);
 +            void *hv = *(void **)((char *)e + hook_off);
 +            const char *lsm = *(const char **)((char *)e + lsm_off);
 +            total++;
 +            if (lsm && lsm[0] == 's' && !strcmp(lsm, "selinux")) {
-+                pr_err("lsm_hook: diag selinux entry head %ld hook %px value 0x%lx [%pS] target 0x%lx [%pS]\n",
-+                       idx, hv, (unsigned long)hv, hv, target, (void *)target);
 +                sel++;
++                pr_err("lsm_hook: diag selinux head %ld hook %px [%pS] match %d\n", idx, hv, hv, hv == (void *)target);
++            }
++            if (idx == target_head) {
++                thead++;
++                pr_err("lsm_hook: diag THEAD head %ld entry %px hook %px [%pS] lsm %s target %px match %d\n", idx, e, hv,
++                       hv, lsm ? lsm : "(null)", (void *)target, hv == (void *)target);
 +            }
 +        }
++        if (idx == target_head && !h->first)
++            pr_err("lsm_hook: diag THEAD head %ld is EMPTY\n", idx);
 +    }
-+    pr_err("lsm_hook: diag total entries %d, selinux entries %d\n", total, sel);
++    pr_err("lsm_hook: diag total %d selinux %d thead_entries %d\n", total, sel, thead);
 +}
 +#endif
  #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
  #include "linux/static_call.h"
  #endif
-@@ -354,6 +427,7 @@
+@@ -354,6 +441,7 @@
      }
  
      if (!selected_entry) {
-+        ksu_dbg_dump_hooks(heads_addr, heads_size, (unsigned long)target);
++        ksu_dbg_dump_hooks(hook, heads_addr, heads_size, (unsigned long)target);
          pr_err("lsm_hook: target %s not found in head %s\n", target_name, hook->head_name ?: "unknown");
          ret = -ENOENT;
          goto out_unlock;
