@@ -1,6 +1,6 @@
 --- a/kernel/hook/lsm_hook.c
 +++ b/kernel/hook/lsm_hook.c
-@@ -11,6 +11,43 @@
+@@ -11,6 +11,45 @@
  #include "hook/lsm_hook.h"
  #include "hook/patch_memory.h"
  #include "klog.h" // IWYU pragma: keep
@@ -40,19 +40,23 @@
 +    return -ENOENT;
 +}
 +#endif
++#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 +static size_t ksu_lsm_list_offset = offsetof(struct security_hook_list, list);
++#endif
  #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
  #include "linux/static_call.h"
  #endif
-@@ -110,6 +147,18 @@
+@@ -110,6 +149,20 @@
  
      if (!hook || !hook->replacement)
          return -EINVAL;
 +#if defined(MODULE) && defined(CONFIG_DEBUG_INFO_BTF)
 +    {
 +        size_t off = 0;
++#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 +        if (!ksu_lsm_btf_member_offset("security_hook_list", "list", &off))
 +            ksu_lsm_list_offset = off;
++#endif
 +        if (!ksu_lsm_btf_member_offset("security_hook_list", "hook", &off) && off) {
 +            if (hook->hook_offset != off)
 +                pr_info("lsm_hook: BTF hook_offset %zu (built with %zu)\n", off, hook->hook_offset);
@@ -63,7 +67,7 @@
  
      mutex_lock(&ksu_lsm_hook_lock);
  
-@@ -294,7 +343,9 @@
+@@ -294,7 +347,9 @@
              hook->head_offset, heads_size, hook->hook_offset);
  
      for (; head < head_end; head++) {
@@ -74,7 +78,7 @@
              void **slot = (void **)((char *)entry + hook->hook_offset);
              void *current_origin = READ_ONCE(*slot);
              int j;
-@@ -326,7 +377,8 @@
+@@ -326,7 +381,8 @@
                      goto out_unlock;
                  }
                  // just check if already hooked
@@ -84,7 +88,7 @@
                      void **slot = (void **)((char *)entry + hook->hook_offset);
                      void *current_origin = READ_ONCE(*slot);
                      if (current_origin == hook->replacement) {
-@@ -335,7 +387,7 @@
+@@ -335,7 +391,7 @@
                      }
                  }
                  if (head->first) {
