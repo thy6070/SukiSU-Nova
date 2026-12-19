@@ -42,7 +42,7 @@ jobs:
           [ -n "${{ inputs.package_name }}" ] && set -- "$@" "KSU_PACKAGE_NAME=${{ inputs.package_name }}"
           [ -n "${{ inputs.expected_size }}" ] && set -- "$@" "KSU_EXPECTED_SIZE=${{ inputs.expected_size }}"
           [ -n "${{ inputs.expected_hash }}" ] && set -- "$@" "KSU_EXPECTED_HASH=${{ inputs.expected_hash }}"
-          [ -n "${{ inputs.version_code }}" ] && set -- "$@" "KSU_VERSION=${{ inputs.version_code }}"
+          [ -n "${{ inputs.version_code }}" ] && set -- "$@" "KSU_VERSION=${{ inputs.version_code }}" "KSU_GIT_VERSION=$(( ${{ inputs.version_code }} - 30000 ))"
           set -- "$@" KSU_BUILD_REF=release
           make "$@"
           OUT="${GITHUB_WORKSPACE}/${{ inputs.kmi }}_kernelsu.ko"
